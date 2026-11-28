@@ -148,14 +148,15 @@
                 <div class="tldr-label">Main Conclusion</div>
                 <p>
                   Current video generation models <strong>cannot really learn to reason</strong> through post-training
-                  (i.e., acquire <strong>generalizable reasoning</strong>). Open-weights base video models start at
-                  <strong>0.00%</strong> on zero-shot visual reasoning; after SFT or RLVR post-training, accuracy
-                  improves <em>within familiar task patterns</em> (mainly when marking one static answer on an
-                  unchanging scene), yet collapses near <strong>0%</strong> <em>beyond familiar task patterns</em>,
-                  failing both to combine mastered rules and to solve unseen tasks. Pretrained to turn scene
-                  descriptions into frames rather than work out unknown answers, post-trained models replay familiar
-                  solution patterns and remain <strong>visual renderers</strong> rather than
-                  <strong>visual reasoners</strong>.
+                  alone (i.e., acquire <strong>generalizable reasoning</strong>). Unlike large language models (LLMs),
+                  which learn reasoning from massive text during pretraining before post-training unlocks it, video
+                  pretraining learns to turn scene descriptions into frames rather than find unknown answers: open-weights
+                  base models score <strong>0.00%</strong> zero-shot, and post-training on visual reasoning tasks (SFT
+                  or RLVR) improves accuracy only <em>within familiar task patterns</em> while dropping near
+                  <strong>0%</strong> on rule combination and unseen tasks, even when each rule is mastered alone.
+                  Post-trained models thus replay familiar patterns and remain <strong>visual renderers</strong>; to
+                  build <strong>visual reasoners</strong>, video models instead need large-scale pretraining on visual
+                  reasoning tasks.
                 </p>
               </div>
 
