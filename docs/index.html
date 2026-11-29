@@ -276,14 +276,19 @@
               <figcaption>
                 <strong>Figure 1. VideoGym Overview and Main Results.</strong>
                 <strong>(Top)</strong> Given an initial image <em>I</em><sub>0</sub> and rules, a model generates a full
-                solution video across seven generalization levels: <em>within familiar task patterns</em> evaluates
-                unseen instances of trained tasks (<em>In-Domain</em>), synonymous prompt rewrites
-                (<em>Text Paraphrase</em>), redrawn symbols with identical structure (<em>Vision Paraphrase</em>), and
-                larger scale or boundary cases (<em>Extrapolation</em>); <em>beyond familiar task patterns</em> combines
-                separately learned rules (<em>Composition</em>), introduces unseen rules in the same categories
-                (<em>Cross-Task</em>), and transfers to VBVR-Pro Bench (<em>Cross-Benchmark</em>).
-                <strong>(Bottom)</strong> Reference Length pass rates of post-trained VideoGym-LTX-2.3 versus three base
-                models (dashed: 0.00% on VideoGym-Test, &le;1.00% on VBVR-Pro Bench).
+                solution video across seven generalization levels: <em>within familiar task patterns</em> tests unseen
+                instances of trained tasks (<em>In-Domain</em>), reworded prompts (<em>Text Prompt Paraphrase</em>),
+                redrawn symbols on the same puzzle (<em>Vision Prompt Paraphrase</em>), and larger scale or boundary
+                cases (<em>Extrapolation</em>); <em>beyond familiar task patterns</em> combines separately learned rules
+                (<em>Composition</em>), tests unseen rules in the same categories (<em>Cross-Task</em>), and transfers
+                to VBVR-Pro Bench (<em>Cross-Benchmark</em>).
+                <strong>(Bottom)</strong> Full-video pass rates (at reference duration) of post-trained VideoGym-LTX-2.3
+                versus three base models (dashed: 0.00% on VideoGym-Test, &le;1.00% on VBVR-Pro Bench). Alongside
+                <em>Overall</em>, tasks are split by visual execution: the <em>Single-Step Group</em> marks one fixed
+                answer on a static scene (or applies one simultaneous update), while the <em>Multi-Step Group</em>
+                executes sequential state updates where each step alters the scene. Within familiar patterns,
+                post-training mainly helps the Single-Step Group while the Multi-Step Group drops near 0% under redrawn
+                symbols and extrapolation; beyond familiar patterns, both groups collapse near 0%.
               </figcaption>
             </figure>
           </div>
