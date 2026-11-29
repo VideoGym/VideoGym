@@ -1129,16 +1129,28 @@
             <div class="live-stage" data-live-stage="transfer"></div>
 
             <div class="prose">
-              <h3>Why Prior Loose Metrics Reported Higher Out-of-Domain Scores</h3>
+              <h3>Why Prior Out-of-Domain Evaluations Looked Optimistic</h3>
               <p>
-                Prior studies reported higher out-of-domain scores (35&ndash;70 out of 100) for two reasons: first,
-                coarse out-of-domain splits are dominated by familiar-pattern Extrapolation (39 of 50 out-of-domain
-                tasks in VBVR-Pro Bench, versus only 4 Composition and 2 Cross-Task tasks); second, final-state-only and
-                continuous [0, 100] partial-credit evaluators reward static backgrounds and illegal shortcuts. On
-                VideoGym-Test, <strong>94.74%</strong> of Composition final-state passes violate intermediate rules
-                (100% confirmed wrong by blinded human audit); across all 1,500 Reference Length post-trained VBVR-Pro
-                Bench videos, <strong>47.20%</strong> scored &ge;80 and <strong>29.57%</strong> awarded a perfect
-                100/100 fail full-video verification:
+                Prior studies reported higher out-of-domain scores (e.g., 53.2/100 for VBVR-Pro A14B on VBVR-Pro OOD)
+                for two reasons. First, coarse out-of-domain splits mix within-pattern Extrapolation with novel
+                reasoning: in VBVR-Pro Bench, 78% (39 of 50) of out-of-domain tasks are same-rule Extrapolation and 5
+                are unpaired visual variants, leaving only 4 Composition and 2 Cross-Task tasks. Second, continuous
+                partial-credit scorers fail to reflect true task correctness: across all 1,500 Reference Length
+                VBVR-Pro Bench videos, VBVR-Pro&rsquo;s official continuous evaluator awards 51.50 and 44.26 average
+                points out of 100 to full-video failures, and <strong>47.20%</strong> of videos scored &ge;80 and
+                <strong>29.57%</strong> (55 of 186) awarded a perfect 100/100 fail full-video verification.
+              </p>
+              <p>
+                Reliable evaluation therefore requires strictly specified, human-validated full-video verifiers rather
+                than continuous proxy scores. We validate verifier correctness through constructed positive and
+                negative control tests (100% accuracy on 7,880 VideoGym and 1,000 VBVR-Pro Bench videos) and blinded
+                human audits, achieving <strong>98.75%</strong> human&ndash;verifier agreement on VideoGym-Test
+                (<em>n</em> = 400) and <strong>97.48%</strong> overall (<strong>100.00%</strong> under Reference
+                Length, <em>n</em> = 59) on VBVR-Pro Bench. Although unrelated to VBVR-Pro&rsquo;s continuous scorer,
+                VideoGym-Test diagnostics further show why verification must cover the entire video rather than only
+                the final state: invalid-process rejections climb from 21.07% of final-state passes In-Domain to 45.97%
+                on Extrapolation and <strong>94.74%</strong> on Composition (18 of 19, all confirmed wrong by blinded
+                human audit).
               </p>
             </div>
 
@@ -1146,21 +1158,23 @@
               <div class="fig-img-wrap">
                 <img
                   src="assets/figures/fig7_scoring.png"
-                  alt="Figure 7: Comparison of final-state and continuous partial-credit metrics against full-video verification on post-trained model rollouts"
+                  alt="Figure 7: Continuous scorers fail to reflect true correctness on VBVR-Pro Bench, while VideoGym-Test final-state checks provide supporting evidence for full-video verification"
                   loading="lazy"
                 />
                 <span class="fig-zoom-hint">Click to enlarge</span>
               </div>
               <figcaption>
-                <strong>Figure 7. Why Loose Metrics Mistake Post-Trained Shortcuts for Reasoning.</strong>
-                <strong>(a)</strong> On VideoGym Composition (<em>Portal + Conveyor</em>), post-trained VideoGym-LTX-2.3
-                spawns two duplicate agents mid-video yet lands on G in the final frame. <strong>(b)</strong> On
-                VBVR-Pro Bench (<em>Majority Color</em>), post-trained VBVR-Pro 5B RLVR leaves a pink square unremoved
-                in the top-left corner yet receives 100.0/100 because unremoved pixels under 15% of total minority-color
-                area still get full credit. <strong>(c)</strong> Splitting post-trained VideoGym-LTX-2.3 final-state
-                passes (total bar length) into full-video passes and invalid-process videos (parentheses: invalid share
-                of final-state passes). <strong>(d)</strong> Full-video verification failure rates across VBVR-Pro
-                continuous-score cutoffs.
+                <strong>Figure 7. Why Reliable Evaluation Requires Human-Validated Full-Video Verifiers.</strong>
+                <strong>(a) Continuous scorers fail to reflect true correctness (VBVR-Pro Bench, <em>n</em> = 1,500).</strong>
+                Left: on <em>Majority Color</em>, post-trained VBVR-Pro 5B RLVR leaves a top-left pink square unremoved
+                (zoomed inset) yet scores 100.0/100 under a 15% minority-area tolerance. Right: full-video pass vs.
+                failure shares across continuous-score cutoffs show 47.20% at &ge;80 and 29.57% (55/186) at = 100 still
+                fail. <strong>(b) Why full-video verification matters: final-state checks miss illegal shortcuts
+                (VideoGym-Test).</strong> Left: on Composition (<em>Portal + Conveyor</em>), VideoGym-LTX-2.3 spawns
+                two agents simultaneously mid-video (zoomed inset) before landing on G, passing final-state checks yet
+                failing full-video verification. Right: full-video verification removes invalid-process passes from
+                final-state pass rates (shaded gap; red labels: invalid share among final-state passes, reaching 46% on
+                Extrapolation and 95% on Composition).
               </figcaption>
             </figure>
 
