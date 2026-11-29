@@ -881,7 +881,7 @@
               <p>
                 When a puzzle requires applying two or three rules that were each mastered in separate training tasks,
                 accuracy collapses across <em>both</em> Single-Step and Multi-Step Groups, showing that
-                post-training stores isolated task templates rather than composable rules:
+                post-training stores separate task templates rather than composable rules:
               </p>
             </div>
 
@@ -941,7 +941,7 @@
           <div class="reading-col">
             <div class="section-heading">
               <span class="eyebrow">Section 4.4 &amp; Appendix C.3 &middot; Cross-Task, External Models &amp; Metric Audit</span>
-              <h2>External SFT &amp; RLVR Models Hit the Exact Same Cliff</h2>
+              <h2>External SFT &amp; RLVR Models Hit the Exact Same Generalization Boundary</h2>
               <p>
                 On held-out <strong>Cross-Task</strong> rules, VideoGym-LTX-2.3 scores <strong>0.61%</strong>
                 (0.15% at 20 questions/task, with 32 of 33 tasks at 0%). Evaluating <strong>VBVR-Pro A14B</strong> (SFT)
@@ -1136,7 +1136,7 @@
                 patterns: in VBVR-Pro Bench, 78% (39 of 50) of out-of-domain tasks are same-rule Extrapolation and 5
                 are unpaired visual variants, leaving only 4 Composition and 2 Cross-Task tasks. Second, continuous
                 partial-credit scorers fail to reflect true task correctness: across all 1,500 Reference Length
-                VBVR-Pro Bench videos, VBVR-Pro&rsquo;s official continuous evaluator awards 51.50 and 44.26 average
+                VBVR-Pro Bench videos, VBVR-Pro&rsquo;s official continuous scorer awards 51.50 and 44.26 average
                 points out of 100 to full-video failures, and <strong>47.20%</strong> of videos scored &ge;80 and
                 <strong>29.57%</strong> (55 of 186) awarded a perfect 100/100 fail full-video verification.
               </p>
