@@ -149,9 +149,10 @@
                 <p>
                   Current video generation models <strong>cannot really learn to reason</strong> through post-training
                   alone (i.e., acquire <strong>generalizable reasoning</strong>). Unlike large language models (LLMs),
-                  which learn reasoning from massive text during pretraining before post-training unlocks it, video
-                  pretraining learns to turn scene descriptions into frames rather than find unknown answers: open-weights
-                  base models score <strong>0.00%</strong> zero-shot, and post-training on visual reasoning tasks (SFT
+                  which learn reasoning priors during pretraining from text and code rich in problem solving before
+                  post-training unlocks them, video pretraining trains models to render described scenes into frames with
+                  little exposure to problem solving: open-weights base models score <strong>0.00%</strong> zero-shot, and
+                  post-training on visual reasoning tasks (SFT
                   or RLVR) improves accuracy only <em>within familiar task patterns</em> while dropping near
                   <strong>0%</strong> on rule combination and unseen tasks, even when each rule is mastered alone.
                   Post-trained models thus replay familiar patterns and remain <strong>visual renderers</strong>. Our
