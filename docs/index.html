@@ -907,8 +907,8 @@
                 </div>
               </div>
               <div class="cf-notes">
-                <div><strong>Serial Multi-Step (Conveyor + Bridge):</strong> Steps onto the leftward conveyor but ignores its push, bridging down the unshifted column.</div>
-                <div><strong>Joint Single-Step (Polygon + Color Cycle):</strong> Advances polygon side count (+1) while dropping the paired 3-color cycle.</div>
+                <div><strong>Serial Multi-Step (Conveyor + Bridge):</strong> Marches upward straight through a downward conveyor and bridges across row 1 instead of row 6.</div>
+                <div><strong>Joint Single-Step (Subtree + Leaves):</strong> Overlays both templates into their union instead of marking only leaves inside the purple subtree.</div>
               </div>
             </div>
 
@@ -926,9 +926,10 @@
                 Rollouts from post-trained VideoGym-LTX-2.3 comparing constituent In-Domain tasks solved at 100%
                 accuracy (left) against Reference Length Composition (right; 1.00% pass rate across all 20 Multi-Step
                 and 0.00% across all 14 Single-Step Composition tasks). <strong>(a)</strong> Serial Multi-Step
-                Composition (<em>Conveyor Belt</em> + <em>Bridge Drop</em>) ignores the conveyor push before bridging
-                across water. <strong>(b)</strong> Joint Single-Step Composition (<em>Polygon Side Step</em> +
-                <em>Color Cycle</em>) updates polygon sides (+1) while ignoring the paired color cycle.
+                Composition (<em>Conveyor Belt</em> + <em>Bridge Drop</em>) walks upward straight through a downward
+                conveyor at (3, 2) to bridge row 1 instead of row 6. <strong>(b)</strong> Joint Single-Step Composition
+                (<em>Subtree</em> + <em>Leaves</em>) overlays both memorized templates into their union instead of
+                ringing only leaf 8 inside the purple subtree.
               </figcaption>
             </figure>
 
