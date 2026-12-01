@@ -1161,23 +1161,25 @@
               <div class="fig-img-wrap">
                 <img
                   src="assets/figures/fig7_scoring.png"
-                  alt="Figure 7: Continuous scorers fail to reflect true correctness on VBVR-Pro Bench, while VideoGym-Test final-state checks provide supporting evidence for full-video verification"
+                  alt="Figure 7: Continuous scorers pass wrong answers on VBVR-Pro Bench, while final-state checks miss mid-video shortcuts on VideoGym-Test, contrasted with VideoGym full-video verifiers"
                   loading="lazy"
                 />
                 <span class="fig-zoom-hint">Click to enlarge</span>
               </div>
               <figcaption>
                 <strong>Figure 7. Why Reliable Evaluation Requires Human-Validated Full-Video Verifiers.</strong>
-                <strong>(a) Continuous scorers fail to reflect true correctness (VBVR-Pro Bench, <em>n</em> = 1,500).</strong>
-                Left: on <em>Majority Color</em>, post-trained VBVR-Pro 5B RLVR leaves a top-left pink square unremoved
-                (zoomed inset) yet scores 100.0/100 under a 15% minority-area tolerance. Right: full-video pass vs.
-                failure shares across continuous-score cutoffs show 47.20% at &ge;80 and 29.57% (55/186) at = 100 still
-                fail. <strong>(b) Why full-video verification matters: final-state checks miss illegal shortcuts
-                (VideoGym-Test).</strong> Left: on Composition (<em>Portal + Conveyor</em>), VideoGym-LTX-2.3 spawns
-                two agents simultaneously mid-video (zoomed inset) before landing on G, passing final-state checks yet
-                failing full-video verification. Right: full-video verification removes invalid-process passes from
-                final-state pass rates (shaded gap; red labels: invalid share among final-state passes, reaching 46% on
-                Extrapolation and 95% on Composition).
+                <strong>(a) Continuous scorers pass wrong answers (VBVR-Pro Bench, <em>n</em> = 1,500).</strong>
+                Left: on <em>Majority Color</em> (keep only red shapes), VBVR-Pro 5B RLVR leaves a top-left pink square
+                unremoved (zoomed panel) yet receives a perfect 100/100 continuous score under a 15% area tolerance,
+                whereas VideoGym&rsquo;s full-video verifier catches and rejects it. Right: share of high-scoring videos
+                that are actually wrong reaches 47.20% at &ge;80 and 29.57% (55/186) even at a perfect 100/100.
+                <strong>(b) Final-state checks miss illegal mid-video shortcuts (VideoGym-Test).</strong> Left: on
+                <em>Sokoban</em> (push the brown box onto the green X), VideoGym-LTX-2.3 duplicates the yellow player
+                mid-video before landing the box on the target, fooling final-state checks while VideoGym&rsquo;s
+                full-video verifier rejects it. Right: share of final-state passes that are actually wrong climbs from
+                21.07% In-Domain (Reference Length) to 45.97% on Extrapolation and 94.74% (18/19) on Composition. Bottom
+                green bars report blinded human agreement of VideoGym&rsquo;s full-video verifiers (97.48% on VBVR-Pro
+                Bench, 59/59 on Reference Length; 98.75% on VideoGym-Test, only 1/56 verifier passes wrong).
               </figcaption>
             </figure>
 
