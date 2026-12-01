@@ -1176,8 +1176,9 @@
                 <strong>(b) Final-state checks miss illegal mid-video shortcuts (VideoGym-Test).</strong> Left: on
                 <em>Sokoban</em> (push the brown box onto the green X), VideoGym-LTX-2.3 duplicates the yellow player
                 mid-video before landing the box on the target, fooling final-state checks while VideoGym&rsquo;s
-                full-video verifier rejects it. Right: share of final-state passes that are actually wrong climbs from
-                21.07% In-Domain (Reference Length) to 45.97% on Extrapolation and 94.74% (18/19) on Composition. Bottom
+                full-video verifier rejects it. Right: across Reference Length generalization levels, the share of
+                final-state passes that are actually wrong climbs monotonically from 21.07% In-Domain through Prompt
+                Paraphrase (24.15% Text, 28.79% Vision) to 45.97% on Extrapolation and 94.74% (18/19) on Composition. Bottom
                 green bars report blinded human agreement of VideoGym&rsquo;s full-video verifiers (97.48% on VBVR-Pro
                 Bench, 59/59 on Reference Length; 98.75% on VideoGym-Test, only 1/56 verifier passes wrong).
               </figcaption>
