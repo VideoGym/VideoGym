@@ -35,7 +35,7 @@ Each task is constructed so that local greedy heuristics or static-pattern short
 
 Question images use shared 4× supersampled primitives in `data/common/render_primitives.py` (`drawing.py`) and expose only essential numbers, symbols, and legends, placing full instructions in the prompt.
 
-`engine.py` recomputes the valid solution set from public inputs (supporting multiple optimal plans, matchings, or packings) and enforces full-video verification across **Valid Video Format**, **Full-Video Process**, and **Final State**. Connected path or boundary answers may appear as a single monotone contour or segment-by-segment; independent markers must be committed without erasing or mutating the problem scene.
+`engine.py` recomputes the valid solution set from public inputs (supporting multiple optimal plans, matchings, or packings) and enforces full-video verification across **Valid Video Format & Initial-Frame Preservation**, **Valid Intermediate Steps**, and **Valid Final State**. Connected path or boundary answers may appear as a single monotone contour or segment-by-segment; independent markers must be committed without erasing or mutating the problem scene.
 
 ## Build & Qualify
 

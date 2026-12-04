@@ -356,7 +356,7 @@
       const totalVideos = showcase.stats?.videos || showcase.cases.reduce((n, c) => n + c.videos.length, 0);
       const noteEl = $("showcase-chapter-note");
       if (activeChapter === "featured") {
-        noteEl.innerHTML = `<strong>&#9733; Featured Highlight Cases (${filtered.length})</strong><span>Synchronized reference and model rollouts across Figures 2–6. Switch tabs above to inspect all ${totalCases} cases.</span>`;
+        noteEl.innerHTML = `<strong>&#9733; Featured Highlight Cases (${filtered.length})</strong><span>Synchronized reference and model rollouts across Figures 2–3 &amp; D1–D3. Switch tabs above to inspect all ${totalCases} cases.</span>`;
       } else if (activeChapter === "all") {
         noteEl.innerHTML = `<strong>All Curated Rollout Cases (${filtered.length})</strong><span>Complete multi-model comparison set (${totalVideos} MP4 videos).</span>`;
       } else {

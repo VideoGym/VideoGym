@@ -148,17 +148,16 @@
                 <div class="tldr-label">Main Conclusion</div>
                 <p>
                   Current video generation models <strong>cannot really learn to reason</strong> through post-training
-                  alone (i.e., acquire <strong>generalizable reasoning</strong>). Unlike large language models (LLMs),
-                  which build reasoning priors during pretraining by predicting unstated steps and answers across
-                  large-scale text before post-training unlocks them, video pretraining trains models to render scenes
-                  from descriptions that already state what happens rather than work out unknown solutions: open-weights
-                  base models score <strong>0.00%</strong> zero-shot, and
-                  post-training on visual reasoning tasks (SFT
-                  or RLVR) improves accuracy only <em>within familiar task patterns</em> while dropping near
-                  <strong>0%</strong> on rule combination and unseen tasks, even when each rule is mastered alone.
-                  Post-trained models thus replay familiar patterns and remain <strong>visual renderers</strong>. Our
-                  results suggest that building <strong>visual reasoners</strong> will likely require large-scale
-                  pretraining on visual reasoning tasks.
+                  alone: they replay familiar task patterns and remain <strong>visual renderers</strong> rather than
+                  <strong>visual reasoners</strong>. Across seven generalization levels under frame-by-frame full-video
+                  verification, tested base models score <strong>0.00%</strong> on VideoGym-Test (&le;1.00% on VBVR-Pro
+                  Bench); post-training (SFT or RLVR) fits separate, pace-bound task templates
+                  <em>within familiar task patterns</em> and drops near <strong>0%</strong> on unseen tasks and on
+                  combined rules, even when each rule is mastered alone. Unlike LLMs, whose pretraining over text, math,
+                  and code builds reasoning priors by predicting unstated steps, standard video pretraining pairs clips
+                  with dense captions stating what happens from start to finish. Building <strong>visual reasoners</strong>
+                  will likely require <strong>large-scale pretraining on visual reasoning tasks</strong>, paired with
+                  unified multimodal and step-by-step causal architectures.
                 </p>
               </div>
 
@@ -284,13 +283,14 @@
                 cases (<em>Extrapolation</em>); <em>beyond familiar task patterns</em> combines separately learned rules
                 (<em>Composition</em>), tests unseen rules in the same categories (<em>Cross-Task</em>), and transfers
                 to VBVR-Pro Bench (<em>Cross-Benchmark</em>).
-                <strong>(Bottom)</strong> Full-video pass rates (at reference duration) of post-trained VideoGym-LTX-2.3
-                versus three base models (dashed: 0.00% on VideoGym-Test, &le;1.00% on VBVR-Pro Bench). Alongside
-                <em>Overall</em>, tasks are split by visual execution: the <em>Single-Step Group</em> marks one fixed
-                answer on a static scene (or applies one simultaneous update), while the <em>Multi-Step Group</em>
-                executes sequential state updates where each step alters the scene. Within familiar patterns,
-                post-training mainly helps the Single-Step Group while the Multi-Step Group drops near 0% under redrawn
-                symbols and extrapolation; beyond familiar patterns, both groups collapse near 0%.
+                <strong>(Bottom)</strong> Full-video pass rates (under <em>Reference Length</em>, matching each
+                reference video&rsquo;s frame count) of post-trained VideoGym-LTX-2.3 versus three base models (dashed:
+                0.00% on VideoGym-Test, &le;1.00% on VBVR-Pro Bench). Alongside <em>Overall</em>, tasks are split by
+                visual execution: the <em>Single-Step Group</em> marks one fixed answer on a static scene (or applies
+                one simultaneous update), while the <em>Multi-Step Group</em> executes sequential state updates where
+                each step alters the scene. Within familiar patterns, post-training mainly helps the Single-Step Group
+                while the Multi-Step Group drops near 0% under redrawn symbols and extrapolation; beyond familiar
+                patterns, both groups collapse near 0%.
               </figcaption>
             </figure>
           </div>
@@ -442,8 +442,8 @@
                 <strong>Multi-Step Group (right)</strong> executes sequential state updates where each move alters the
                 scene for the next: <em>Sokoban</em> moves the yellow agent to push the brown box onto the green target,
                 <em>Rush Hour</em> slides blocking cars along their axes so the red car exits right, and
-                <em>Cube Net Folding</em> folds five numbered flaps upward one crease at a time onto the blue base into
-                a closed cube.
+                <em>Cube Net Folding</em> folds five pip-marked flaps upward one crease at a time above the blue base
+                into a closed cube.
               </figcaption>
             </figure>
 
@@ -551,7 +551,7 @@
                   </svg>
                 </div>
                 <strong>Valid Video Format</strong>
-                <p>Clean decoding at 512&times;512 resolution, 16 FPS frame rate, and target frame count.</p>
+                <p>Clean decoding, supported resolution, and initial-frame preservation (plus 16 FPS and target frame count on VideoGym-Test).</p>
               </div>
               <div class="check-card">
                 <div class="check-head">
@@ -561,8 +561,8 @@
                     <circle cx="15" cy="5.5" r="1.6" fill="currentColor"/>
                   </svg>
                 </div>
-                <strong>Valid Full-Video Process</strong>
-                <p>Preserves static scene elements and executes every step legally without teleports, object drift, or post-solve edits.</p>
+                <strong>Valid Intermediate Steps</strong>
+                <p>Preserves static scene elements and executes every step legally without teleports, object duplication, or post-solve edits.</p>
               </div>
               <div class="check-card">
                 <div class="check-head">
@@ -578,8 +578,8 @@
             </div>
 
             <div class="verifier-audit-strip">
-              <span><strong>8,880 Control Videos:</strong> 100% control accuracy (7,880 VideoGym-Test + 1,000 VBVR-Pro)</span>
-              <span><strong>Blinded Human Audits:</strong> 98.75% VideoGym-Test &middot; 97.48% VBVR-Pro</span>
+              <span><strong>8,880 Control Videos:</strong> 100% control accuracy (7,880 VideoGym-Test + 1,000 VBVR-Pro Strict Verifier)</span>
+              <span><strong>Blinded Human Audits:</strong> 98.75% VideoGym-Test &middot; 97.48% VBVR-Pro (59/59 on Reference Length)</span>
             </div>
           </div>
         </section>
@@ -588,13 +588,12 @@
         <section id="in-domain" class="doc-section">
           <div class="reading-col">
             <div class="section-heading">
-              <span class="eyebrow">Section 3 &middot; In-Domain Post-Training</span>
-              <h2>Strong Gains on Static Answers, Brittle to Frame Budget</h2>
+              <span class="eyebrow">Sections 3.1 &amp; 3.3 &middot; In-Domain Gains, Pace Memorization &amp; Training Dynamics</span>
+              <h2>Strong Gains on Static Answers, Bound to Training-Video Pace</h2>
               <p>
                 Even on unseen instances of trained tasks (<em>n</em> = 1,230), accuracy concentrates in static
                 single-step drawing (<strong>70.45%</strong> vs. <strong>40.00%</strong> Multi-Step, where 39.47% of
-                tasks remain completely unsolved at 0%) and depends heavily on knowing the true solution frame count in
-                advance.
+                tasks remain completely unsolved at 0%) and depends heavily on matching training-video pace.
               </p>
             </div>
 
@@ -659,13 +658,15 @@
 
             <div class="prose">
               <p>
-                Unlike an LLM that generates until emitting a stop token, a video diffusion model must preset output
-                frame count before denoising all frames jointly. Compared against each problem&rsquo;s true solution
-                length (<strong>Reference Length</strong>), presetting a realistic deployment budget of
-                <strong>Fixed Length (81 frames)</strong> breaks post-trained execution in both directions: when 81
-                frames is too short, the model takes illegal multi-object shortcuts instead of moving faster; when 81
-                frames is too long, it finishes early and keeps painting extra cells instead of holding still, with the
-                Multi-Step duration gap widening more than fivefold across Epochs 2&ndash;10 (from 5.09 to 25.61 pp).
+                Every task can finish legally within 81 frames by stepping faster or holding the final state still, yet
+                switching from each problem&rsquo;s reference frame count (<strong>Reference Length</strong>) to a
+                deployment budget of <strong>Fixed Length (81 frames)</strong> cuts accuracy from 56.34% to 32.20%,
+                drops <strong>17</strong> solved tasks from 100% to 0%, and more than doubles invalid-process failures
+                among final-state passes (21.07% &rarr; 44.23%). When 81 frames is shorter than training pace, the model
+                rushes via illegal multi-object moves; when 81 frames is longer, it finishes early and keeps painting
+                extra cells. Across Epochs 2&ndash;10, no generalization level peaks early and degrades later (ruling
+                out late-epoch overfitting), while longer training widens the Multi-Step duration gap more than fivefold
+                (from 5.09 to 25.61 pp).
               </p>
             </div>
 
@@ -676,26 +677,26 @@
               <div class="fig-img-wrap">
                 <img
                   src="assets/figures/fig3_duration.png"
-                  alt="Figure 3: Post-trained VideoGym-LTX-2.3 epoch scaling curves and paired Reference Length vs. Fixed Length rollouts"
+                  alt="Figure 3: Pace memorization under a fixed 81-frame budget and training dynamics across epochs 2-10 for VideoGym-LTX-2.3"
                   loading="lazy"
                 />
                 <span class="fig-zoom-hint">Click to enlarge</span>
               </div>
               <figcaption>
-                <strong>Figure 3. Post-Training Across Epochs and Why a Fixed Frame Count Fails When Reasoning Length Varies.</strong>
-                Unlike LLMs that generate tokens until reaching an answer and then stop, video diffusion models must
-                preset an exact frame count before generation even though a problem&rsquo;s required steps are unknown
-                beforehand; we compare post-trained VideoGym-LTX-2.3 given each problem&rsquo;s true solution length
-                (<em>Reference Length</em>) versus a preset 81-frame budget (<em>Fixed Length</em>).
-                <strong>(a)</strong> Across epochs 2&ndash;10, longer training widens the In-Domain gap between
-                Reference Length and Fixed Length to +24.1 pp as the model increasingly fits training-video pace, while
-                Extrapolation plateaus after epoch 4 and Composition/Cross-Task stay near 0%. <strong>(b)</strong> Paired
-                rollouts on the exact same input <em>I</em><sub>0</sub> illustrate how a preset 81-frame budget fails in
-                both directions instead of speeding up legal moves or stopping once solved: when 81 frames is shorter
-                than needed (<em>Inbox Priority Sort</em>: move one top card per step to stack 5 &rarr; 1), the model
-                rushes via an illegal two-card move; when 81 frames is longer than needed
-                (<em>Symmetry Completion</em>: reflect green cells across the red axis and hold still), it solves the
-                reflection early and then over-edits four extra cells.
+                <strong>Figure 3. Pace Memorization Under Fixed Length and Training Dynamics Across Epochs 2&ndash;10.</strong>
+                Evaluation of post-trained VideoGym-LTX-2.3 on VideoGym-Test.
+                <strong>(a) Pace memorization under a fixed 81-frame budget.</strong> Although 81 frames suffices to
+                complete every task legally by stepping faster or holding the solved state still, paired rollouts on the
+                exact same input <em>I</em><sub>0</sub> fail in both directions compared with each problem&rsquo;s
+                reference frame count (<em>Reference Length</em>): when 81 frames is shorter than training pace
+                (<em>Inbox Priority Sort</em>: move one top card per step to stack 5 &rarr; 1), the model rushes via an
+                illegal two-card move; when 81 frames is longer (<em>Symmetry Completion</em>: reflect green cells
+                across the red axis and hold still), it finishes early and then over-edits four extra cells.
+                <strong>(b) Training dynamics across epochs 2&ndash;10.</strong> Across intermediate checkpoints, no
+                generalization level peaks early and degrades later, ruling out late-epoch overfitting: In-Domain
+                accuracy rises steadily under both Reference Length and Fixed Length (while the gap between them widens
+                from 15.0 to 24.1 pp as the model fits training pace), Extrapolation plateaus after epoch 4, and
+                Composition and Cross-Task stay near 0% throughout.
               </figcaption>
             </figure>
           </div>
@@ -705,7 +706,7 @@
         <section id="generalization" class="doc-section alt-bg">
           <div class="reading-col">
             <div class="section-heading">
-              <span class="eyebrow">Sections 4.1&ndash;4.3 &middot; Progressive Generalization</span>
+              <span class="eyebrow">Sections 3.2 &amp; 4.1 &middot; Symbol Shifts, Scale &amp; Rule Composition</span>
               <h2>From Familiar Task Patterns to Rule Composition</h2>
               <p>
                 Evaluated under Reference Length so frame budgets never limit accuracy, VideoGym-LTX-2.3 separates
@@ -713,14 +714,16 @@
               </p>
             </div>
 
-            <!-- 4.1 Prompt Paraphrase + Native HTML/CSS Dual-Pathway Diagram -->
+            <!-- Prompt Paraphrase + Native HTML/CSS Dual-Pathway Diagram -->
             <div class="prose">
               <h3>1. Prompt Paraphrase: Frozen LLM Text Priors vs. Pixel-Bound Video VAE</h3>
               <p>
                 On identical puzzles, synonymous text rewrites retain <strong>90.76%</strong> of solved In-Domain
-                questions (<strong>52.60%</strong> vs. 56.34%), whereas redrawing visual symbols with matching legend
-                updates retains 65.22% in the Single-Step Group (49.47%) yet collapses to
-                <strong>0.00% across all 14 Multi-Step Group tasks</strong>:
+                questions (<strong>52.60%</strong> vs. 56.34%) because the frozen Gemma 3 encoder maps synonyms to the
+                same template, making the prompt act mainly as a task selector. Redrawing visual symbols with matching
+                prompt updates cuts matched accuracy from 60.61% to <strong>28.48%</strong>, retaining 65.22% in the
+                Single-Step Group (49.47%) while collapsing to <strong>0.00% across all 14 Multi-Step Group tasks</strong>
+                (with paired retention flat around 45% across Epochs 2&ndash;10):
               </p>
             </div>
 
@@ -881,9 +884,14 @@
             <div class="prose">
               <h3>3. Composition: Mastered Rules Fail to Combine Across Both Groups</h3>
               <p>
-                When a puzzle requires applying two or three rules that were each mastered in separate training tasks,
-                accuracy collapses across <em>both</em> Single-Step and Multi-Step Groups, showing that
-                post-training stores separate task templates rather than composable rules:
+                Unlike LLMs, which represent rules in a shared language space and generate step by step to check
+                intermediate constraints, video DiTs bind each task to an isolated visual trajectory
+                (<strong>separate task templates</strong>) and denoise all preset frames jointly. When a puzzle requests
+                two or three rules mastered separately in training, accuracy collapses across <em>both</em> groups
+                (against <strong>60.8%</strong> predicted by independent rule execution &prod;<em>p<sub>i</sub></em>),
+                with <strong>94.74%</strong> (18/19) of Composition final-state passes relying on illegal mid-video
+                shortcuts and every one of the 9/680 passes at 20 questions/task reducing to an untriggered rule,
+                downward-conveyor layout coincidence, or isolated 1/20 hit:
               </p>
             </div>
 
@@ -943,14 +951,17 @@
         <section id="transfer" class="doc-section">
           <div class="reading-col">
             <div class="section-heading">
-              <span class="eyebrow">Section 4.4 &amp; Appendix C.3 &middot; Cross-Task, External Models &amp; Metric Audit</span>
+              <span class="eyebrow">Sections 4.2&ndash;4.4 &amp; Appendix C.3 &middot; Cross-Task, External Models &amp; Scorer Audit</span>
               <h2>External SFT &amp; RLVR Models Hit the Exact Same Generalization Boundary</h2>
               <p>
-                On held-out <strong>Cross-Task</strong> rules, VideoGym-LTX-2.3 scores <strong>0.61%</strong>
-                (0.15% at 20 questions/task, with 32 of 33 tasks at 0%). Evaluating <strong>VBVR-Pro A14B</strong> (SFT)
-                and <strong>VBVR-Pro 5B RLVR</strong> (two-stage SFT + RLVR, trained on 1.25M videos across 250 Wan2.2
-                tasks) confirms that changing backbone, 5&times; per-task data scale, or adding RLVR leaves the
-                <em>Beyond Familiar</em> boundary unchanged at <strong>0.00%</strong>.
+                Scaling post-training to 246 tasks builds a lookup library of separate templates rather than teaching
+                rule interpretation: on unseen <strong>Cross-Task</strong> rules in the exact same 11 categories,
+                VideoGym-LTX-2.3 drops to <strong>0.61%</strong> (0.15% at 20 questions/task, with 32 of 33 tasks at
+                0%, including 1/50 in Geometry and 0/10 in Graph Theory). Evaluating <strong>VBVR-Pro A14B</strong>
+                (SFT) and <strong>VBVR-Pro 5B RLVR</strong> (two-stage SFT + DanceGRPO/CPS RLVR on 1.25M videos across
+                250 Wan2.2 tasks) confirms the exact same boundary: because base video models start at 0% pass@1,
+                Stage-1 SFT builds separate templates from scratch and Stage-2 RLVR mainly reinforces trajectories
+                within them, leaving <em>Composition</em> and <em>Cross-Task</em> at <strong>0.00%</strong>.
               </p>
             </div>
 
@@ -1137,23 +1148,26 @@
                 Prior studies reported higher out-of-domain scores (e.g., 53.2/100 for VBVR-Pro A14B on VBVR-Pro OOD)
                 for two reasons. First, coarse out-of-domain splits mix generalization within and beyond familiar task
                 patterns: in VBVR-Pro Bench, 78% (39 of 50) of out-of-domain tasks are same-rule Extrapolation and 5
-                are unpaired visual variants, leaving only 4 Composition and 2 Cross-Task tasks. Second, continuous
-                partial-credit scorers fail to reflect true task correctness: across all 1,500 Reference Length
-                VBVR-Pro Bench videos, VBVR-Pro&rsquo;s official continuous scorer awards 51.50 and 44.26 average
-                points out of 100 to full-video failures, and <strong>47.20%</strong> of videos scored &ge;80 and
-                <strong>29.57%</strong> (55 of 186) awarded a perfect 100/100 fail full-video verification.
+                are unpaired visual variants, leaving only 4 Composition and 2 Cross-Task tasks.
               </p>
               <p>
-                Reliable evaluation therefore requires strictly specified, human-validated full-video verifiers rather
-                than continuous proxy scores. We validate verifier correctness through constructed positive and
-                negative control tests (100% accuracy on 7,880 VideoGym and 1,000 VBVR-Pro Bench videos) and blinded
-                human audits, achieving <strong>98.75%</strong> human&ndash;verifier agreement on VideoGym-Test
-                (<em>n</em> = 400) and <strong>97.48%</strong> overall (<strong>100.00%</strong> under Reference
-                Length, <em>n</em> = 59) on VBVR-Pro Bench. Although unrelated to VBVR-Pro&rsquo;s continuous scorer,
-                VideoGym-Test diagnostics further show why verification must cover the entire video rather than only
-                the final state: invalid-process rejections climb monotonically from 21.07% of final-state passes
-                In-Domain through Prompt Paraphrase (24.15% Text, 28.79% Vision) to 45.97% on Extrapolation and
-                <strong>94.74%</strong> on Composition (18 of 19, all confirmed wrong by blinded human audit).
+                Second, VBVR-Pro&rsquo;s official continuous scorer ([0, 1], scaled here to 0&ndash;100 to match
+                percentage solve rates) is too loose to reflect whether a model actually solves the task. A continuous
+                verifier is sound in principle if its score faithfully tracks valid progress and true correctness;
+                however, VBVR-Pro&rsquo;s official scorer places heavy weight on non-solving signals (such as static
+                background preservation, layout alignment, and non-zero score floors) while using wide pixel tolerances
+                that miss clear errors. Because VBVR-Pro Bench lacks an exact correctness checker, we build a dedicated
+                deterministic binary verifier (<strong>Strict Verifier</strong>) covering all 100 VBVR-Pro Bench tasks,
+                achieving <strong>100%</strong> accuracy on 1,000 control videos and <strong>97.48%</strong> blinded
+                human agreement overall (<strong>100.00%</strong>, 59/59, on Reference Length). Comparing both scorers
+                across all 1,500 Reference Length VBVR-Pro Bench videos shows that unsolved videos still average
+                <strong>51.50</strong> (VBVR-Pro A14B) and <strong>44.26</strong> (VBVR-Pro 5B RLVR) out of 100 (for
+                instance, spilling red paint into an adjacent two-circle region on out-of-domain
+                <em>Venn Triple Intersection</em> still earns 98.3/100 under 85% precision saturation and whole-canvas
+                preservation). Across disjoint score bins, actual solve rates stay at <strong>0.0%&ndash;4.2%</strong>
+                below 60 and <strong>16.8%</strong> in [60, 80), reach only <strong>42.90%</strong> (142/331) in
+                [80, 100), and stop at <strong>70.43%</strong> (131/186) even at a perfect 100/100, leaving
+                <strong>29.57%</strong> (55 of 186) of full-score videos unsolved.
               </p>
             </div>
 
@@ -1161,26 +1175,26 @@
               <div class="fig-img-wrap">
                 <img
                   src="assets/figures/fig7_scoring.png"
-                  alt="Figure 7: Continuous scorers pass wrong answers on VBVR-Pro Bench, while final-state checks miss mid-video shortcuts on VideoGym-Test, contrasted with VideoGym full-video verifiers"
+                  alt="Figure 7: Out-of-domain Venn Triple Intersection counterexample and calibration curve comparing VBVR-Pro's loose official continuous scorer against actual task solve rates"
                   loading="lazy"
                 />
                 <span class="fig-zoom-hint">Click to enlarge</span>
               </div>
               <figcaption>
-                <strong>Figure 7. Why Reliable Evaluation Requires Human-Validated Full-Video Verifiers.</strong>
-                <strong>(a) Continuous scorers pass wrong answers (VBVR-Pro Bench, <em>n</em> = 1,500).</strong>
-                Left: on <em>Majority Color</em> (keep only red shapes), VBVR-Pro 5B RLVR leaves a top-left pink square
-                unremoved (zoomed panel) yet receives a perfect 100/100 continuous score under a 15% area tolerance,
-                whereas VideoGym&rsquo;s full-video verifier catches and rejects it. Right: share of high-scoring videos
-                that are actually wrong reaches 47.20% at &ge;80 and 29.57% (55/186) even at a perfect 100/100.
-                <strong>(b) Final-state checks miss illegal mid-video shortcuts (VideoGym-Test).</strong> Left: on
-                <em>Sokoban</em> (push the brown box onto the green X), VideoGym-LTX-2.3 duplicates the yellow player
-                mid-video before landing the box on the target, fooling final-state checks while VideoGym&rsquo;s
-                full-video verifier rejects it. Right: across Reference Length generalization levels, the share of
-                final-state passes that are actually wrong climbs monotonically from 21.07% In-Domain through Prompt
-                Paraphrase (24.15% Text, 28.79% Vision) to 45.97% on Extrapolation and 94.74% (18/19) on Composition. Bottom
-                green bars report blinded human agreement of VideoGym&rsquo;s full-video verifiers (97.48% on VBVR-Pro
-                Bench, 59/59 on Reference Length; 98.75% on VideoGym-Test, only 1/56 verifier passes wrong).
+                <strong>Figure 7. Why VBVR-Pro&rsquo;s Loose Official Scorer Fails to Reflect Actual Correctness.</strong>
+                Evaluation across all 1,500 Reference Length videos (3 post-trained models &times; 500 VBVR-Pro Bench
+                questions), comparing VBVR-Pro&rsquo;s official continuous scorer ([0, 1], scaled to 0&ndash;100)
+                against actual solve rates from our human-validated VBVR-Pro Strict Verifier (100% accuracy on 1,000
+                control videos; 97.48% blinded human agreement overall and 59/59 = 100.00% on Reference Length).
+                <strong>(a) Loose tolerances and background dilution inflate an unsolved output.</strong> On
+                out-of-domain <em>Venn Triple Intersection</em> (color only the central three-circle overlap red),
+                VBVR-Pro 5B RLVR spills red into an adjacent two-circle region yet receives 98.3/100 (85% precision
+                saturation plus whole-canvas preservation gated by a 0.60 floor), whereas our Strict Verifier rejects
+                it (0).
+                <strong>(b) Continuous score vs. actual solve rate across disjoint score bins.</strong> Plotted across
+                [0, 20), [20, 40), [40, 60), [60, 80), and [80, 100) plus exact 100, actual solve rates stay far below
+                the 1:1 expected line (score = solve rate), reaching 42.90% (142/331) in [80, 100) and 70.43% (131/186)
+                at exact 100, leaving 29.57% (55/186) of full-score videos unsolved.
               </figcaption>
             </figure>
 

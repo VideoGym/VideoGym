@@ -26,7 +26,7 @@ Each redesign preserves the original relational structure and operation rules wi
 
 `pairs.jsonl` binds each source In-Domain question, authored redesign plan, input image, observation image, and reference video at the source frame count and FPS. `prompts.py` and task-specific descriptions synchronize visible symbols, coordinates, and actions across `Input Image`, `Rule`, `Required Output`, and delivery constraints.
 
-Task verifiers evaluate every decoded frame under deterministic full-video verification (**Valid Video Format**, **Full-Video Process**, and **Final State**):
+Task verifiers evaluate every decoded frame under deterministic full-video verification (**Valid Video Format & Initial-Frame Preservation**, **Valid Intermediate Steps**, and **Valid Final State**):
 - For geometric views, horizontal pegs, and beam magazines, a fixed spatial pixel permutation maps each decoded frame into the observer's coordinate frame.
 - Other redesigned layouts are inspected directly at their mapped positions.
 
