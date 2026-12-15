@@ -33,6 +33,7 @@ training = [
 ]
 
 [project.urls]
+Paper = "https://arxiv.org/abs/2612.19990"
 Homepage = "https://videogym.github.io/VideoGym/"
 Repository = "https://github.com/VideoGym/VideoGym"
 

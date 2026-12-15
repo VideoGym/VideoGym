@@ -3,8 +3,8 @@
 # Can Video Generation Models Really Learn to Reason?
 
 <p align="center">
-  <img src="https://img.shields.io/badge/arXiv-Paper_(Coming_Soon)-B31B1B?style=flat-square&logo=arxiv&logoColor=white" alt="arXiv Paper">
-  <img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-Paper_(Coming_Soon)-D99B26?style=flat-square" alt="Hugging Face Paper">
+  <a href="https://arxiv.org/abs/2612.19990"><img src="https://img.shields.io/badge/arXiv-2612.19990-B31B1B?style=flat-square&logo=arxiv&logoColor=white" alt="arXiv:2612.19990"></a>
+  <a href="https://huggingface.co/papers/2612.19990"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Hugging_Face-Paper-D99B26?style=flat-square" alt="Hugging Face Paper"></a>
   <a href="https://videogym.github.io/VideoGym/"><img src="https://img.shields.io/badge/Project-Website-2E5AA8?style=flat-square" alt="Project Website"></a>
   <br>
   <a href="https://huggingface.co/datasets/OpenMOSS-Team/VideoGym-Train"><img src="https://img.shields.io/badge/%F0%9F%A4%97_Dataset-VideoGym--Train-D99B26?style=flat-square" alt="VideoGym-Train"></a>
@@ -564,7 +564,7 @@ If you find **VideoGym** useful in your research, please consider starring this 
 @article{chen2026videogym,
   title={Can Video Generation Models Really Learn to Reason?},
   author={Chen, Hongji and Tong, Jingqi and Li, Hangcheng and Li, Mingzhe and Mou, Yurong and Yang, Yongzhuo and Zhang, Haowei and Wang, Zile and Xie, Zhide and Qiu, Shenling and Chen, Ke and Hu, Xiaomeng and Li, Chenglin and Dou, Shihan and Deng, Hokin and Zheng, Yining and Ho, Tsung-Yi and Zhao, Jun and Chen, Xinchi},
-  journal={arXiv preprint},
+  journal={arXiv preprint arXiv:2612.19990},
   year={2026}
 }
 ```
