@@ -52,24 +52,45 @@ class TrainableWeights:
                     "weight-only DCP exports must contain only the model payload"
                 )
             weights = destination / "model_state"
-            weights.mkdir()
+            staged = destination / f".model_state.tmp.{os.getpid()}"
+            if staged.exists():
+                shutil.rmtree(staged)
+            staged.mkdir()
             files = {
                 Path(entry.relative_path) for entry in checkpoint.storage_data.values()
             }
             files.add(Path(".metadata"))
-            for relative in sorted(files):
-                if relative.is_absolute() or ".." in relative.parts:
-                    raise ValueError(
-                        "DCP storage filenames must stay inside the model checkpoint"
-                    )
-                target = weights / relative
-                target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                for relative in sorted(files):
+                    if relative.is_absolute() or ".." in relative.parts:
+                        raise ValueError(
+                            "DCP storage filenames must stay inside the model checkpoint"
+                        )
+                    target = staged / relative
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    try:
+                        os.link(original / relative, target)
+                    except OSError as exc:
+                        if exc.errno != errno.EXDEV:
+                            raise
+                        shutil.copy2(original / relative, target)
+                backup = destination / f".model_state.bak.{os.getpid()}"
+                if backup.exists():
+                    shutil.rmtree(backup)
+                if weights.exists():
+                    weights.rename(backup)
                 try:
-                    os.link(original / relative, target)
-                except OSError as exc:
-                    if exc.errno != errno.EXDEV:
-                        raise
-                    shutil.copy2(original / relative, target)
+                    staged.rename(weights)
+                except Exception:
+                    if backup.exists() and not weights.exists():
+                        backup.rename(weights)
+                    raise
+                if backup.exists():
+                    shutil.rmtree(backup)
+            except Exception:
+                if staged.exists():
+                    shutil.rmtree(staged)
+                raise
             metadata.update(
                 format="fsdp-dcp", payload_key="model", weight_path="model_state"
             )

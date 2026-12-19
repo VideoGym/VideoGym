@@ -116,6 +116,12 @@ class TrainConfig:
             type(self.max_sequence_length) is not int or self.max_sequence_length < 1
         ):
             raise ValueError("max_sequence_length must be a positive integer or None")
+        if (
+            self.model == "ltx-2.3"
+            and self.max_sequence_length is not None
+            and self.max_sequence_length % 128 != 0
+        ):
+            raise ValueError("ltx-2.3 max_sequence_length must be a multiple of 128")
         if self.stage not in ("sft", "flow_grpo", "diffusion_nft") or self.tuning not in (
             "full",
             "lora",

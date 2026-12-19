@@ -20,6 +20,65 @@ from training.models.common.adapter import VideoAdapter
 from training.models.common.batch import PreparedBatch, posterior_mode, rgb_video
 
 
+def _install_native_stg_attn_processors(transformer) -> int:
+    """Match ltx_core Attention.forward: skip per-head gating when all_perturbed=True."""
+    try:
+        from diffusers.models.transformers.transformer_ltx2 import (
+            LTX2PerturbedAttnProcessor,
+        )
+    except Exception:
+        return 0
+
+    class _LTX2NativePerturbedAttnProcessor(LTX2PerturbedAttnProcessor):
+        def __call__(
+            self,
+            attn,
+            hidden_states,
+            encoder_hidden_states=None,
+            attention_mask=None,
+            query_rotary_emb=None,
+            key_rotary_emb=None,
+            perturbation_mask=None,
+            all_perturbed=None,
+        ):
+            is_all_perturbed = (
+                bool(all_perturbed)
+                if all_perturbed is not None
+                else (
+                    bool(torch.all(perturbation_mask == 0))
+                    if perturbation_mask is not None
+                    else False
+                )
+            )
+            if is_all_perturbed:
+                value = attn.to_v(
+                    hidden_states
+                    if encoder_hidden_states is None
+                    else encoder_hidden_states
+                )
+                hidden_states = attn.to_out[0](value)
+                hidden_states = attn.to_out[1](hidden_states)
+                return hidden_states
+            return super().__call__(
+                attn,
+                hidden_states,
+                encoder_hidden_states=encoder_hidden_states,
+                attention_mask=attention_mask,
+                query_rotary_emb=query_rotary_emb,
+                key_rotary_emb=key_rotary_emb,
+                perturbation_mask=perturbation_mask,
+                all_perturbed=all_perturbed,
+            )
+
+    replaced = 0
+    for module in transformer.modules():
+        proc = getattr(module, "processor", None)
+        if type(proc) is LTX2PerturbedAttnProcessor:
+            module.set_processor(_LTX2NativePerturbedAttnProcessor())
+            replaced += 1
+    return replaced
+
+
 class LTX23Adapter(VideoAdapter):
     _PROMPT_CACHE_LIMIT = 1024
 
@@ -28,6 +87,8 @@ class LTX23Adapter(VideoAdapter):
         for component in ("audio_vae", "connectors"):
             if getattr(pipeline, component, None) is None:
                 raise ValueError(f"LTX-2.3 requires its native {component}")
+        if getattr(pipeline, "transformer", None) is not None:
+            _install_native_stg_attn_processors(pipeline.transformer)
         self._prompt_cache: OrderedDict[
             tuple[str, int | None], tuple[torch.Tensor, torch.Tensor, torch.Tensor]
         ] = OrderedDict()
@@ -80,7 +141,19 @@ class LTX23Adapter(VideoAdapter):
         encode_kwargs = {}
         if max_sequence_length is not None:
             encode_kwargs["max_sequence_length"] = int(max_sequence_length)
-        missing = list(dict.fromkeys(k for k in keys if k not in self._prompt_cache))
+        unique_keys = list(dict.fromkeys(keys))
+        if len(unique_keys) > self._PROMPT_CACHE_LIMIT:
+            raise ValueError(
+                f"requested {len(unique_keys)} unique prompts exceeds cache limit "
+                f"{self._PROMPT_CACHE_LIMIT}"
+            )
+        # Touch existing hits first so newly inserted keys never evict entries needed now.
+        missing = []
+        for k in unique_keys:
+            if k in self._prompt_cache:
+                self._prompt_cache.move_to_end(k)
+            else:
+                missing.append(k)
         if not missing:
             return 0
         if getattr(pipe, "tokenizer", None) is not None:
@@ -130,6 +203,25 @@ class LTX23Adapter(VideoAdapter):
                     torch.cuda.empty_cache()
         return len(missing)
 
+    def has_uncached_prompts(
+        self,
+        prompt_list: list[str],
+        *,
+        include_negative: bool = True,
+    ) -> bool:
+        """Return True if any requested prompt is missing from the CPU prompt cache."""
+        if not bool(self.config.get("offload_text_encoder", False)):
+            return False
+        max_sequence_length = self.config.get("max_sequence_length")
+        if max_sequence_length is not None:
+            max_sequence_length = int(max_sequence_length)
+        needed = list(dict.fromkeys(prompt_list))
+        if include_negative:
+            neg = self.config.get("negative_prompt") or ""
+            if neg not in needed:
+                needed.append(neg)
+        return any((p, max_sequence_length) not in self._prompt_cache for p in needed)
+
     @torch.no_grad()
     def preencode_prompts(
         self,
@@ -146,9 +238,11 @@ class LTX23Adapter(VideoAdapter):
         unique_prompts = list(dict.fromkeys(prompt_list))
         if include_negative:
             neg = self.config.get("negative_prompt") or ""
-            if neg not in unique_prompts:
-                unique_prompts.append(neg)
-        unique_prompts = unique_prompts[: self._PROMPT_CACHE_LIMIT]
+            unique_prompts = [p for p in unique_prompts if p != neg]
+            unique_prompts = unique_prompts[: max(0, self._PROMPT_CACHE_LIMIT - 1)]
+            unique_prompts.append(neg)
+        else:
+            unique_prompts = unique_prompts[: self._PROMPT_CACHE_LIMIT]
         keys = [(p, max_sequence_length) for p in unique_prompts]
         return self._populate_prompt_cache(keys, max_sequence_length)
 
@@ -367,6 +461,12 @@ class LTX23Adapter(VideoAdapter):
                     ),
                     "negative_encoder_attention_mask": negative_connector_mask,
                 }
+        if connector_mask is not None and bool((connector_mask == 1).all()):
+            connector_mask = None
+        if "negative_encoder_attention_mask" in negative_context:
+            neg_m_val = negative_context["negative_encoder_attention_mask"]
+            if neg_m_val is not None and bool((neg_m_val == 1).all()):
+                negative_context["negative_encoder_attention_mask"] = None
         video_coords = pipe.transformer.rope.prepare_video_coords(
             batch, latent_frames, latent_height, latent_width, self.device, fps=fps
         )
@@ -465,7 +565,15 @@ class LTX23Adapter(VideoAdapter):
             audio_text_in = torch.cat(
                 [context["negative_audio_encoder_hidden_states"], audio_text]
             )
-            mask_in = torch.cat([context["negative_encoder_attention_mask"], mask])
+            neg_mask = context["negative_encoder_attention_mask"]
+            if neg_mask is None and mask is None:
+                mask_in = None
+            else:
+                if neg_mask is None:
+                    neg_mask = torch.ones_like(mask)
+                if mask is None:
+                    mask = torch.ones_like(neg_mask)
+                mask_in = torch.cat([neg_mask, mask])
             cond_mask_in = torch.cat([conditioning_mask, conditioning_mask])
             video_coords_in = torch.cat([video_coords, video_coords])
             audio_coords_in = torch.cat([audio_coords, audio_coords])
@@ -474,11 +582,12 @@ class LTX23Adapter(VideoAdapter):
             video_text_in, audio_text_in = video_text, audio_text
             mask_in, cond_mask_in = mask, conditioning_mask
             video_coords_in, audio_coords_in = video_coords, audio_coords
+        input_dtype = self.compute_dtype
         prediction_video, prediction_audio = self.denoisers["transformer"](
-            hidden_states=video.to(self.dtype),
-            audio_hidden_states=audio.to(self.dtype),
-            encoder_hidden_states=video_text_in.to(self.dtype),
-            audio_encoder_hidden_states=audio_text_in.to(self.dtype),
+            hidden_states=video.to(input_dtype),
+            audio_hidden_states=audio.to(input_dtype),
+            encoder_hidden_states=video_text_in.to(input_dtype),
+            audio_encoder_hidden_states=audio_text_in.to(input_dtype),
             timestep=timestep_in[:, None] * (1 - cond_mask_in),
             audio_timestep=timestep_in,
             sigma=timestep_in,
@@ -508,10 +617,10 @@ class LTX23Adapter(VideoAdapter):
         stg_video = stg_audio = None
         if do_stg:
             stg_video, stg_audio = self.denoisers["transformer"](
-                hidden_states=video_in.to(self.dtype),
-                audio_hidden_states=audio_in.to(self.dtype),
-                encoder_hidden_states=video_text.to(self.dtype),
-                audio_encoder_hidden_states=audio_text.to(self.dtype),
+                hidden_states=video_in.to(input_dtype),
+                audio_hidden_states=audio_in.to(input_dtype),
+                encoder_hidden_states=video_text.to(input_dtype),
+                audio_encoder_hidden_states=audio_text.to(input_dtype),
                 timestep=timestep[:, None] * (1 - conditioning_mask),
                 audio_timestep=timestep,
                 sigma=timestep,
@@ -583,6 +692,8 @@ class LTX23Adapter(VideoAdapter):
                     if context.get("audio_enabled", False)
                     else conditioned_audio
                 )
+        if not context.get("audio_enabled", False):
+            prediction_audio = prediction_audio.detach()
         return torch.cat(
             [prediction_video.flatten(1), prediction_audio.flatten(1)],
             dim=1,
@@ -592,8 +703,9 @@ class LTX23Adapter(VideoAdapter):
         video, audio = self.split_state(error, prepared)
         mask_video, _ = self.split_state(prepared.loss_mask, prepared)
         video_loss = (video * mask_video).sum() / mask_video.sum().clamp_min(1)
-        audio_weight = 1.0 if self.config.get("audio_loss", False) else 0.0
-        return video_loss + audio_weight * audio.mean()
+        if not self.config.get("audio_loss", False):
+            return video_loss
+        return video_loss + audio.mean()
 
     def _unpack_video(self, latents, prepared):
         video, _ = self.split_state(self.project(latents, prepared), prepared)

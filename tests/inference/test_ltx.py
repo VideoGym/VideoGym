@@ -17,6 +17,7 @@ from inference.backends.ltx.delivery import (
 )
 from inference.backends.ltx.weights import (
     apply_lora_adapter,
+    attach_lora_adapter,
     base_weight_map,
     load_transformer_weights,
     native_to_diffusers_key,
@@ -317,3 +318,144 @@ class NativeLTXContractTests(unittest.TestCase):
             ):
                 with self.assertRaisesRegex(ValueError, "incomplete LoRA pair"):
                     apply_lora_adapter(weights, adapter_dir, names)
+
+    def test_load_transformer_weights_strips_denoisers_prefix(self):
+        class DummyTransformer:
+            @staticmethod
+            def state_dict():
+                return {
+                    "patchify_proj.weight": None,
+                    "adaln_single.linear.weight": None,
+                }
+
+        prefixed = {
+            "denoisers.transformer.proj_in.weight": "w_proj",
+            "denoisers.transformer.time_embed.linear.weight": "w_time",
+        }
+        fake_st = type(
+            "FakeSafetensorsTorch",
+            (),
+            {"load_file": staticmethod(lambda path, device="cpu": prefixed)},
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            ckpt = Path(temporary) / "trainable_weights.safetensors"
+            ckpt.write_bytes(b"")
+            with patch.dict(
+                "sys.modules",
+                {
+                    "safetensors": type("S", (), {"torch": fake_st}),
+                    "safetensors.torch": fake_st,
+                },
+            ):
+                loaded = load_transformer_weights(
+                    Path(temporary), ckpt, DummyTransformer()
+                )
+        self.assertEqual(
+            loaded,
+            {
+                "patchify_proj.weight": "w_proj",
+                "adaln_single.linear.weight": "w_time",
+            },
+        )
+
+    def test_attach_lora_adapter_preserves_sub_bf16_updates_and_validates_seq_len(self):
+        try:
+            import torch
+            import torch.nn as nn
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("requires torch and safetensors")
+
+        class MiniAttn(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.to_q = nn.Linear(8, 8, bias=False)
+                self.to_out = nn.Sequential(nn.Linear(8, 8, bias=False), nn.Identity())
+
+        class MiniBlock(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.attn1 = MiniAttn()
+
+        class MiniTransformer(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.patchify_proj = nn.Linear(8, 8, bias=False)
+                self.transformer_blocks = nn.ModuleList([MiniBlock()])
+
+        model = MiniTransformer().to(dtype=torch.bfloat16)
+        with torch.no_grad():
+            model.patchify_proj.weight.fill_(1.0)
+            model.transformer_blocks[0].attn1.to_q.weight.fill_(1.0)
+            model.transformer_blocks[0].attn1.to_out[0].weight.fill_(1.0)
+
+        # Tiny LoRA update (~4e-4) that rounds completely to zero when merged into bf16 (half-ULP ~3.9e-3),
+        # while an input aligned with lora_a (and orthogonal to base W) is faithfully preserved unmerged.
+        sign_pat = torch.tensor([1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0], dtype=torch.float32)
+        lora_a = (0.02 * sign_pat).unsqueeze(0).repeat(2, 1).contiguous()
+        lora_b = torch.full((8, 2), 0.01, dtype=torch.float32)
+        expected_delta_w = (lora_b @ lora_a) * 1.0  # all entries = +/-4e-4
+        self.assertTrue(
+            torch.equal(
+                (model.patchify_proj.weight.float() + expected_delta_w).to(torch.bfloat16),
+                model.patchify_proj.weight,
+            )
+        )
+
+        with tempfile.TemporaryDirectory() as temporary:
+            adapter_dir = Path(temporary) / "adapter"
+            adapter_dir.mkdir()
+            (adapter_dir / "adapter_config.json").write_text(
+                json.dumps(
+                    {
+                        "format_version": 1,
+                        "format": "safetensors",
+                        "model": "ltx-2.3",
+                        "tuning": "lora",
+                        "config": {"lora_rank": 2, "lora_alpha": 2},
+                    }
+                )
+            )
+            save_file(
+                {
+                    "denoisers.transformer.proj_in.lora_A.default.weight": lora_a.clone(),
+                    "denoisers.transformer.proj_in.lora_B.default.weight": lora_b.clone(),
+                    "denoisers.transformer.transformer_blocks.0.attn1.to_q.lora_A.default.weight": lora_a.clone(),
+                    "denoisers.transformer.transformer_blocks.0.attn1.to_q.lora_B.default.weight": lora_b.clone(),
+                    "denoisers.transformer.transformer_blocks.0.attn1.to_out.0.lora_A.default.weight": lora_a.clone(),
+                    "denoisers.transformer.transformer_blocks.0.attn1.to_out.0.lora_B.default.weight": lora_b.clone(),
+                },
+                str(adapter_dir / "trainable_weights.safetensors"),
+            )
+            attached = attach_lora_adapter(model, adapter_dir)
+            self.assertEqual(attached, 3)
+
+            # All three targets (top-level, nested, Sequential[0]) must reflect the sub-bf16 update.
+            x_aligned = (10.0 * sign_pat).unsqueeze(0).to(torch.bfloat16)
+            with torch.no_grad():
+                for mod in (
+                    model.patchify_proj,
+                    model.transformer_blocks[0].attn1.to_q,
+                    model.transformer_blocks[0].attn1.to_out[0],
+                ):
+                    y_lora = mod(x_aligned).float()
+                    y_exact = x_aligned.float() @ (
+                        torch.ones((8, 8), dtype=torch.float32) + expected_delta_w
+                    ).T
+                    torch.testing.assert_close(y_lora, y_exact.to(torch.bfloat16).float())
+                    self.assertGreater(float((y_lora - mod.base(x_aligned).float()).abs().mean()), 0.02)
+
+            # Reject LoRA adapter trained with non-1024 max_sequence_length.
+            (adapter_dir / "adapter_config.json").write_text(
+                json.dumps(
+                    {
+                        "format_version": 1,
+                        "format": "safetensors",
+                        "model": "ltx-2.3",
+                        "tuning": "lora",
+                        "config": {"lora_rank": 2, "lora_alpha": 2, "max_sequence_length": 512},
+                    }
+                )
+            )
+            with self.assertRaisesRegex(ValueError, "max_sequence_length"):
+                attach_lora_adapter(MiniTransformer().to(dtype=torch.bfloat16), adapter_dir)

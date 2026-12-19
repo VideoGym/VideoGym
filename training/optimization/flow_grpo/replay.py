@@ -82,12 +82,11 @@ def select_replay_timesteps(
     total_steps = len(sigmas) - 1
     if total_steps < 1:
         raise ValueError("rollout sigmas must define at least one step")
-    # Flow-CPS has std == 0 at the terminal step (sigma_next == 0); exclude that
-    # deterministic transition in both prefix and random modes. Flow-SDE remains
-    # stochastic at sigma_next == 0 and keeps all total_steps transitions.
+    # Terminal step (sigma_next == 0) uses deterministic clean Euler ODE projection
+    # so decoded x0 is never corrupted by terminal noise; exclude it from RL replay.
     candidate_steps = (
         total_steps - 1
-        if settings.sampler == "flow_cps" and total_steps > 1 and float(sigmas[-1]) == 0.0
+        if total_steps > 1 and float(sigmas[-1]) == 0.0
         else total_steps
     )
     keep = max(1, min(candidate_steps, math.ceil(total_steps * settings.timestep_fraction)))

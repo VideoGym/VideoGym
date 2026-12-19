@@ -405,7 +405,7 @@ class DiffusionNFTMathAndPipelineTests(unittest.TestCase):
         )
         self.assertEqual(select_replay_timesteps(sigmas, cps_prefix_full), list(range(19)))
 
-        # Flow-SDE remains stochastic at terminal step 19 and keeps all 20 candidates.
+        # Flow-SDE also uses clean deterministic ODE at terminal step 19, so it excludes step 19 too.
         sde_full = FlowGRPOSettings(
             rollout_steps=20,
             sampler="flow_sde",
@@ -413,7 +413,7 @@ class DiffusionNFTMathAndPipelineTests(unittest.TestCase):
             timestep_fraction=1.0,
             timestep_sampling="random",
         )
-        self.assertEqual(select_replay_timesteps(sigmas, sde_full), list(range(20)))
+        self.assertEqual(select_replay_timesteps(sigmas, sde_full), list(range(19)))
 
     def test_flow_sde_terminal_step_is_clean_ode_and_workers_preserve_order(self):
         import time
@@ -988,6 +988,181 @@ class DiffusionNFTMathAndPipelineTests(unittest.TestCase):
         step_dir = -v_pos.grad
         target_dir = u_true - v_old
         self.assertGreater(float((step_dir * target_dir).sum()), 0.0)
+
+    def test_ltx_schema_max_sequence_length_multiple_of_128(self):
+        TrainConfig(
+            model="ltx-2.3",
+            pretrained_model_name_or_path="/tmp/ltx",
+            manifest="/tmp/train.jsonl",
+            output_dir="/tmp/out",
+            max_sequence_length=512,
+            video=VideoSpec(width=768, height=512, num_frames=241, fps=24.0),
+        ).validate()
+        with self.assertRaisesRegex(ValueError, "multiple of 128"):
+            TrainConfig(
+                model="ltx-2.3",
+                pretrained_model_name_or_path="/tmp/ltx",
+                manifest="/tmp/train.jsonl",
+                output_dir="/tmp/out",
+                max_sequence_length=500,
+                video=VideoSpec(width=768, height=512, num_frames=241, fps=24.0),
+            ).validate()
+
+    def test_ltx_prompt_cache_lru_negative_reservation_and_audio_detach(self):
+        from collections import OrderedDict
+        from types import SimpleNamespace
+        from training.models.common.batch import PreparedBatch
+        from training.models.ltx.adapter import LTX23Adapter
+
+        class FakeTokenizer:
+            padding_side = "left"
+
+            def __call__(self, text, add_special_tokens=True):
+                return SimpleNamespace(input_ids=list(range(max(1, len(text.split())))))
+
+        class FakeConnectors(nn.Module):
+            def forward(self, text, attention_mask, padding_side="left"):
+                return text, text, attention_mask
+
+        class FakePipe:
+            def __init__(self):
+                self.encode_calls = []
+                self.tokenizer = FakeTokenizer()
+                self.text_encoder = None
+                self.connectors = FakeConnectors()
+
+            def encode_prompt(self, prompt, do_classifier_free_guidance=False, device="cpu", **kw):
+                self.encode_calls.append(prompt[0])
+                v = torch.full((1, 2, 4), float(len(self.encode_calls)))
+                m = torch.ones((1, 2), dtype=torch.long)
+                return v, m, None, None
+
+        adapter = object.__new__(LTX23Adapter)
+        nn.Module.__init__(adapter)
+        adapter.pipeline = FakePipe()
+        adapter.config = {
+            "model": "ltx-2.3",
+            "dtype": "float32",
+            "device": "cpu",
+            "offload_text_encoder": True,
+            "negative_prompt": "",
+            "audio_loss": False,
+        }
+        adapter._PROMPT_CACHE_LIMIT = 3
+        adapter._prompt_cache = OrderedDict()
+
+        # Preencode 4 prompts with include_negative=True -> keeps first 2 + negative "" (total 3).
+        encoded = adapter.preencode_prompts(["p1", "p2", "p3", "p4"], include_negative=True)
+        self.assertEqual(encoded, 3)
+        self.assertIn(("", None), adapter._prompt_cache)
+        self.assertFalse(adapter.has_uncached_prompts(["p1", "p2"], include_negative=True))
+        self.assertTrue(adapter.has_uncached_prompts(["p3"], include_negative=True))
+
+        # Touch oldest entry ("p1") alongside 2 brand-new keys ("p3", "p4"):
+        # "p1" must be promoted to MRU BEFORE inserts so it is NOT evicted and KeyError never fires.
+        vt, at, cm = adapter._encode_prompts_cached(["p1", "p3", "p4"], None)
+        self.assertEqual(vt.shape, (3, 2, 4))
+        self.assertIn(("p1", None), adapter._prompt_cache)
+
+        # Verify velocity() detaches audio branch before torch.cat when audio_enabled=False
+        v_lin = nn.Linear(2, 2, bias=False)
+        a_lin = nn.Linear(2, 2, bias=False)
+
+        class FakeTransformer(nn.Module):
+            config = SimpleNamespace(timestep_scale_multiplier=1000)
+
+            def __init__(self):
+                super().__init__()
+                self.v_lin = v_lin
+                self.a_lin = a_lin
+
+            def forward(self, hidden_states, audio_hidden_states, **kw):
+                return self.v_lin(hidden_states), self.a_lin(audio_hidden_states)
+
+        fake_t = FakeTransformer()
+        adapter.pipeline.transformer = fake_t
+        adapter.denoisers = nn.ModuleDict({"transformer": fake_t})
+        prepared = PreparedBatch(
+            latents=torch.zeros(1, 4),
+            conditions={
+                "video_shape": (1, 2),
+                "audio_shape": (1, 2),
+                "num_frames": 1,
+                "height": 1,
+                "width": 1,
+                "fps": 24.0,
+                "audio_num_frames": 1,
+                "audio_enabled": False,
+                "isolate_modalities": True,
+                "encoder_hidden_states": torch.zeros(1, 2, 4),
+                "audio_encoder_hidden_states": torch.zeros(1, 2, 4),
+                "encoder_attention_mask": None,
+                "conditioning_mask": torch.zeros(1, 1),
+                "video_coords": None,
+                "audio_coords": None,
+                "do_cfg": False,
+                "do_stg": False,
+            },
+            known_mask=torch.tensor([[0.0, 0.0, 1.0, 1.0]]),
+            known_latents=torch.zeros(1, 4),
+        )
+        pred = adapter.velocity(torch.ones(1, 4), torch.tensor([0.5]), prepared)
+        loss_no_audio = adapter.reduce_flow_error(pred.square(), prepared)
+        loss_no_audio.backward()
+        self.assertIsNotNone(v_lin.weight.grad)
+        self.assertIsNone(a_lin.weight.grad)
+
+    def test_flow_grpo_sde_terminal_step_is_clean_euler_ode(self):
+        from training.models.common.batch import PreparedBatch
+        from training.optimization.flow_grpo.rollout import collect_group
+
+        class ConstVelAdapter(nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.denoisers = nn.ModuleDict({"transformer": nn.Linear(4, 4, bias=False)})
+
+            def project(self, latents, prepared):
+                return latents * (1 - prepared.known_mask)
+
+            def velocity(self, latents, sigma, prepared):
+                return torch.full_like(latents, 0.5)
+
+            def forward(self, latents, sigma, prepared):
+                return self.velocity(latents, sigma, prepared)
+
+            def decode(self, latents, prepared):
+                return [latents[i].detach().cpu() for i in range(latents.shape[0])]
+
+        adapter = ConstVelAdapter()
+        prepared = PreparedBatch(
+            latents=torch.zeros(1, 4),
+            conditions={"do_cfg": False},
+            known_mask=torch.tensor([[0.0, 0.0, 1.0, 1.0]]),
+            known_latents=torch.zeros(1, 4),
+        )
+        settings = FlowGRPOSettings(
+            group_size=2,
+            rollout_steps=2,
+            sampler="flow_sde",
+            noise_level=0.7,
+        )
+        gen = torch.Generator().manual_seed(123)
+        rollout = collect_group(
+            adapter,
+            sample="s0",
+            reward_fn=lambda v, s: 1.0,
+            settings=settings,
+            prepared=prepared,
+            sigmas=torch.tensor([1.0, 0.5, 0.0]),
+            generator=gen,
+        )
+        for batch in rollout.batches:
+            x_half = batch.states[1]
+            x_zero = batch.states[2]
+            expected_x0 = adapter.project(x_half - 0.5 * 0.5, prepared)
+            torch.testing.assert_close(x_zero, expected_x0, atol=1e-6, rtol=0)
+            # Terminal log_prob is zero placeholder
+            torch.testing.assert_close(batch.old_log_probs[:, -1], torch.zeros(batch.old_log_probs.shape[0]))
 
 
 if __name__ == "__main__":

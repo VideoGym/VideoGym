@@ -422,7 +422,8 @@ def train(
             and config.tuning == "full"
             and callable(getattr(core, "save_checkpoint_weights", None))
         )
-        state = None if reuse else accelerator.get_state_dict(model)
+        direct_lora = use_lora_checkpoint
+        state = None if (reuse or direct_lora) else accelerator.get_state_dict(model)
         if accelerator.is_main_process:
             if reuse:
                 core.save_checkpoint_weights(
@@ -471,7 +472,30 @@ def train(
                 off = 0
         return out
 
-    last_checkpoint = None
+    def peek_upcoming_rank_indices(count: int) -> list[int]:
+        out: list[int] = []
+        ep, off = progress.epoch, progress.offset
+        while ep < config.epochs and len(out) < count:
+            order_ep = (
+                current_order()
+                if ep == progress.epoch
+                else epoch_order(len(samples), config.seed, ep)
+            )
+            if off >= len(order_ep):
+                ep += 1
+                off = 0
+                continue
+            chunk = order_ep[off : off + config.batch_samples]
+            off += len(chunk)
+            for idx, _ in rank_slots(
+                chunk, accelerator.process_index, accelerator.num_processes
+            ):
+                out.append(idx)
+                if len(out) >= count:
+                    break
+        return out
+
+    last_checkpoint = checkpoint if config.resume else None
     while progress.epoch < config.epochs and progress.updates < plan["planned_updates"]:
         rl_cfg = nft_settings if is_diffusion_nft else settings
         use_dynamic_sampling = bool(
@@ -544,6 +568,13 @@ def train(
                 return result.reward
 
             return reward_fn
+
+        # PyTorch DDP with find_unused_parameters=True skips syncing gradients accumulated
+        # inside no_sync() for MoE experts unused on the final microbatch (Issue #69031).
+        use_no_sync = config.sharding == "ddp" and config.model != "wan2.2-i2v-a14b"
+        no_sync_factory = (
+            (lambda: accelerator.no_sync(model)) if use_no_sync else None
+        )
 
         if is_rl and rl_cfg.shared_prompt_group:
             local_group = rl_cfg.group_size // accelerator.num_processes
@@ -664,9 +695,35 @@ def train(
                 prompt_weight = 1.0 / len(active_rollouts)
                 rollouts = [(item, prompt_weight) for item in active_rollouts]
         else:
-            for index, real in rank_slots(
-                indices, accelerator.process_index, accelerator.num_processes
+            slots = list(
+                rank_slots(indices, accelerator.process_index, accelerator.num_processes)
+            )
+            if (
+                config.offload_text_encoder
+                and hasattr(core, "preencode_prompts")
+                and slots
             ):
+                include_neg = config.stage != "sft"
+                local_prompts = [samples[idx].prompt for idx, _ in slots]
+                needs_encode = (
+                    core.has_uncached_prompts(
+                        local_prompts, include_negative=include_neg
+                    )
+                    if hasattr(core, "has_uncached_prompts")
+                    else True
+                )
+                if needs_encode:
+                    cache_limit = int(getattr(core, "_PROMPT_CACHE_LIMIT", 1024))
+                    budget = max(
+                        len(local_prompts),
+                        cache_limit - (1 if include_neg else 0),
+                    )
+                    upcoming = peek_upcoming_rank_indices(min(len(samples), budget))
+                    batch_prompts = list(local_prompts)
+                    for idx in upcoming:
+                        batch_prompts.append(samples[idx].prompt)
+                    core.preencode_prompts(batch_prompts, include_negative=include_neg)
+            for slot_idx, (index, real) in enumerate(slots):
                 sample = samples[index]
                 weight = accelerator.num_processes / len(indices) if real else 0.0
                 with torch.no_grad():
@@ -676,11 +733,22 @@ def train(
                         else core.prepare_condition([sample])
                     )
                 if config.stage == "sft":
-                    with accelerator.autocast():
-                        loss = model(prepared)
-                    if not torch.isfinite(loss):
-                        raise FloatingPointError(f"nonfinite SFT loss for {sample.id}")
-                    accelerator.backward(loss * weight)
+                    sync_now = no_sync_factory is None or slot_idx == len(slots) - 1
+                    if sync_now:
+                        with accelerator.autocast():
+                            loss = model(prepared)
+                        if not torch.isfinite(loss):
+                            raise FloatingPointError(f"nonfinite SFT loss for {sample.id}")
+                        accelerator.backward(loss * weight)
+                    else:
+                        with no_sync_factory():
+                            with accelerator.autocast():
+                                loss = model(prepared)
+                            if not torch.isfinite(loss):
+                                raise FloatingPointError(
+                                    f"nonfinite SFT loss for {sample.id}"
+                                )
+                            accelerator.backward(loss * weight)
                     loss_value += loss.detach() * weight
                     del prepared
                 else:
@@ -775,12 +843,6 @@ def train(
             return True
 
         stepped_this_round = False
-        # PyTorch DDP with find_unused_parameters=True skips syncing gradients accumulated
-        # inside no_sync() for MoE experts unused on the final microbatch (Issue #69031).
-        use_no_sync = config.sharding == "ddp" and config.model != "wan2.2-i2v-a14b"
-        no_sync_factory = (
-            (lambda: accelerator.no_sync(model)) if use_no_sync else None
-        )
         if config.stage == "sft":
             stepped_this_round = finish_optimizer_step()
         elif is_flow_grpo and run_replay:
@@ -842,13 +904,10 @@ def train(
                             reduction="mean",
                         )
                     )
-                    renorm = (
-                        1.0 / global_chunk_weight
-                        if global_chunk_weight > 0.0
-                        else 0.0
-                    )
-                    if global_chunk_weight > 0.0:
-                        active_chunks += 1
+                    if global_chunk_weight <= 0.0:
+                        continue
+                    renorm = 1.0 / global_chunk_weight
+                    active_chunks += 1
                     for r_idx, (rollout, weight) in enumerate(chunk):
                         step_seed = (
                             config.seed

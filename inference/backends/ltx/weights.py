@@ -47,8 +47,8 @@ def _load_sharded_diffusers_weights(source, names):
     return weights
 
 
-def apply_lora_adapter(weights, lora_path, names):
-    """Merge a VideoGym-exported Diffusers LTX-2.3 LoRA adapter in-memory."""
+def load_lora_adapter_pairs(lora_path, names):
+    """Load and validate VideoGym-exported Diffusers LTX-2.3 LoRA A/B pairs."""
     from safetensors.torch import load_file
 
     source = Path(lora_path)
@@ -58,6 +58,11 @@ def apply_lora_adapter(weights, lora_path, names):
     if metadata.get("format", "safetensors") != "safetensors":
         raise ValueError("unsupported LoRA adapter weight format")
     cfg = metadata.get("config") or {}
+    max_seq = cfg.get("max_sequence_length")
+    if max_seq is not None and int(max_seq) != 1024:
+        raise ValueError(
+            f"LoRA adapter trained with max_sequence_length={max_seq} disagrees with native 1024"
+        )
     rank = int(cfg.get("lora_rank", 16))
     if rank < 1:
         raise ValueError("LoRA rank must be positive")
@@ -96,13 +101,28 @@ def apply_lora_adapter(weights, lora_path, names):
             raise ValueError(f"unexpected non-LoRA parameter in adapter: {key}")
     if not pairs:
         raise ValueError("LoRA adapter contains no weights")
+    resolved = {}
     for diffusers_key, tensors in pairs.items():
         if set(tensors) != {"A", "B"}:
             raise ValueError(f"incomplete LoRA pair for {diffusers_key}")
         native_key = names.get(diffusers_key)
-        if native_key is None or native_key not in weights:
-            raise ValueError(f"LoRA target not found in native transformer: {diffusers_key}")
-        base, lora_a, lora_b = weights[native_key], tensors["A"], tensors["B"]
+        if native_key is None:
+            raise ValueError(
+                f"LoRA target not found in native transformer: {diffusers_key}"
+            )
+        resolved[native_key] = (diffusers_key, tensors["A"], tensors["B"])
+    return rank, scale, resolved
+
+
+def apply_lora_adapter(weights, lora_path, names):
+    """Merge a VideoGym-exported Diffusers LTX-2.3 LoRA adapter into a weight dict."""
+    rank, scale, resolved = load_lora_adapter_pairs(lora_path, names)
+    for native_key, (diffusers_key, lora_a, lora_b) in resolved.items():
+        if native_key not in weights:
+            raise ValueError(
+                f"LoRA target not found in native transformer: {diffusers_key}"
+            )
+        base = weights[native_key]
         if (
             base.ndim != 2
             or lora_a.ndim != 2
@@ -117,6 +137,77 @@ def apply_lora_adapter(weights, lora_path, names):
     return weights
 
 
+def attach_lora_adapter(transformer, lora_path):
+    """Attach unmerged FP32 LoRA wrappers to native nn.Linear modules.
+
+    Merging small RLVR/RFT LoRA updates directly into bfloat16 weights rounds most
+    sub-ULP entries to zero. Keeping LoRA A/B unmerged in float32 preserves exact
+    PEFT runtime parity with negligible overhead.
+    """
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    class LoRALinear(nn.Module):
+        def __init__(self, base: nn.Linear, lora_a: torch.Tensor, lora_b: torch.Tensor, scale: float):
+            super().__init__()
+            self.base = base
+            device = base.weight.device
+            self.register_buffer(
+                "lora_a", lora_a.to(device=device, dtype=torch.float32).contiguous()
+            )
+            self.register_buffer(
+                "lora_b", lora_b.to(device=device, dtype=torch.float32).contiguous()
+            )
+            self.scale = float(scale)
+
+        @property
+        def weight(self):
+            return self.base.weight
+
+        @property
+        def bias(self):
+            return self.base.bias
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            out = self.base(x)
+            x_f = x.float()
+            delta = F.linear(F.linear(x_f, self.lora_a), self.lora_b) * self.scale
+            return (out.float() + delta).to(out.dtype)
+
+    native_keys = set(transformer.state_dict())
+    names = {native_to_diffusers_key(key): key for key in native_keys}
+    rank, scale, resolved = load_lora_adapter_pairs(lora_path, names)
+    attached = 0
+    for native_key, (diffusers_key, lora_a, lora_b) in resolved.items():
+        if not native_key.endswith(".weight"):
+            raise ValueError(f"LoRA target is not a linear weight: {native_key}")
+        module_path = native_key[: -len(".weight")]
+        parts = module_path.split(".")
+        parent = transformer
+        for part in parts[:-1]:
+            parent = getattr(parent, part)
+        leaf_name = parts[-1]
+        target = getattr(parent, leaf_name)
+        if not isinstance(target, nn.Linear):
+            raise ValueError(
+                f"LoRA target {module_path} must be nn.Linear, got {type(target).__name__}"
+            )
+        base = target.weight
+        if (
+            base.ndim != 2
+            or lora_a.ndim != 2
+            or lora_b.ndim != 2
+            or lora_a.shape[0] != rank
+            or lora_b.shape[1] != rank
+            or (lora_b.shape[0], lora_a.shape[1]) != tuple(base.shape)
+        ):
+            raise ValueError(f"LoRA shape mismatch for {diffusers_key}")
+        setattr(parent, leaf_name, LoRALinear(target, lora_a, lora_b, scale))
+        attached += 1
+    return attached
+
+
 def load_transformer_weights(model_path, checkpoint, transformer, lora=None):
     from safetensors.torch import load_file
 
@@ -128,6 +219,9 @@ def load_transformer_weights(model_path, checkpoint, transformer, lora=None):
             weights = _load_sharded_diffusers_weights(source, names)
         else:
             raw = load_file(str(source), device="cpu")
+            prefix = "denoisers.transformer."
+            if raw and all(key.startswith(prefix) for key in raw):
+                raw = {key[len(prefix) :]: tensor for key, tensor in raw.items()}
             if set(raw) == native_keys:
                 weights = raw
             elif set(raw) == set(names):

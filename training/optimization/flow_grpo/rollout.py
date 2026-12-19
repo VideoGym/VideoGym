@@ -124,6 +124,9 @@ def collect_group(
     are detached and copied to ``trace_device``; model conditions remain prepared.
     """
     core = _core_adapter(adapter, unwrapped_adapter)
+    rollout_module = (
+        core if isinstance(adapter, torch.nn.parallel.DistributedDataParallel) else adapter
+    )
     schedule = _schedule(settings.rollout_steps, sigmas)
     sigma_max = float(schedule[1])
     total_rollouts = (
@@ -173,31 +176,42 @@ def collect_group(
             for index in range(settings.rollout_steps):
                 sigma = schedule[index].to(latents.device).expand(count)
                 sigma_next = float(schedule[index + 1])
-                velocity = _velocity(adapter, latents, sigma, context)
-                mean, std = transition_statistics(
-                    settings.sampler,
-                    latents,
-                    velocity,
-                    sigma,
-                    sigma_next,
-                    settings.noise_level,
-                    sigma_max=sigma_max,
-                )
-                noise = torch.randn(
-                    latents.shape,
-                    device=latents.device,
-                    dtype=latents.dtype,
-                    generator=generator,
-                )
-                following = core.project(mean + std * noise, context).float()
-                log_prob = transition_log_prob(
-                    settings.sampler,
-                    following,
-                    mean,
-                    std,
-                    active_mask=active,
-                    reduction=settings.logprob_reduction,
-                )
+                velocity = _velocity(rollout_module, latents, sigma, context)
+                if sigma_next == 0.0:
+                    following = core.project(
+                        latents
+                        + (sigma_next - sigma.reshape(-1, *([1] * (latents.ndim - 1))))
+                        * velocity,
+                        context,
+                    ).float()
+                    log_prob = torch.zeros(
+                        (count,), device=latents.device, dtype=torch.float32
+                    )
+                else:
+                    mean, std = transition_statistics(
+                        settings.sampler,
+                        latents,
+                        velocity,
+                        sigma,
+                        sigma_next,
+                        settings.noise_level,
+                        sigma_max=sigma_max,
+                    )
+                    noise = torch.randn(
+                        latents.shape,
+                        device=latents.device,
+                        dtype=latents.dtype,
+                        generator=generator,
+                    )
+                    following = core.project(mean + std * noise, context).float()
+                    log_prob = transition_log_prob(
+                        settings.sampler,
+                        following,
+                        mean,
+                        std,
+                        active_mask=active,
+                        reduction=settings.logprob_reduction,
+                    )
                 if not bool(
                     torch.isfinite(following).all() & torch.isfinite(log_prob).all()
                 ):

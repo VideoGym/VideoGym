@@ -11,6 +11,11 @@ learning_rate = 1e-5
 min_lr_ratio = 0.1
 lr_scheduler = "linear"
 audio_loss = false
+use_max_shift = true
+guidance_scale = 3.0
+stg_scale = 1.0
+stg_blocks = [28]
+guidance_rescale = 0.7
 save_every = 7688
 sharding = "fsdp"
 

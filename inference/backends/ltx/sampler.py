@@ -1,7 +1,11 @@
 from __future__ import annotations
 from inference.backends.ltx.conditioning import NEGATIVE_PROMPT
 from inference.backends.ltx.delivery import deliver_video, pad_input
-from inference.backends.ltx.weights import build_meta_transformer, load_transformer_weights
+from inference.backends.ltx.weights import (
+    attach_lora_adapter,
+    build_meta_transformer,
+    load_transformer_weights,
+)
 from dataclasses import replace
 import numpy as np
 from PIL import Image
@@ -34,7 +38,7 @@ class NativeGenerator:
 
         self.device, self.contexts = device, contexts
         transformer = build_meta_transformer(model_path)
-        weights = load_transformer_weights(model_path, checkpoint, transformer, lora=lora)
+        weights = load_transformer_weights(model_path, checkpoint, transformer, lora=None)
         transformer.load_state_dict(weights, strict=True, assign=True)
         del weights
         self.transformer = (
@@ -42,6 +46,9 @@ class NativeGenerator:
             .eval()
             .to(device=device, dtype=torch.bfloat16)
         )
+        if lora is not None:
+            attach_lora_adapter(self.transformer, lora)
+            self.transformer.requires_grad_(False).eval()
         self.model = X0Model(self.transformer)
         self.vae = (
             AutoencoderKLLTX2Video.from_pretrained(
