@@ -484,6 +484,25 @@ a:hover {
   background: #94a3b8;
 }
 
+/* ==================== PROJECT TRAILER ==================== */
+.trailer-figure {
+  margin: 0 0 20px;
+  aspect-ratio: 16 / 9;
+  background: #f5f8fc;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.trailer-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #f5f8fc;
+}
+
 /* ==================== TLDR & HEADLINE METRIC SCORECARD ==================== */
 .tldr-shell {
   margin-bottom: 20px;
